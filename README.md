@@ -15,7 +15,21 @@ git commit -m "Add the build123d VS Code tools"
 
 For a project that already uses this submodule, run
 `git submodule update --init --recursive` from the project root.
-Open that root in VS Code and install the recommended OCP CAD Viewer extension.
+Open that root in VS Code. Install and enable **Python** (Microsoft) and
+**OCP CAD Viewer** (Bernhard Walter) in the workspace.
+
+## Opening the viewer
+
+**View** uses the model configured in the parent project's `pyproject.toml`
+even when the active tab is a README, settings file or the viewer itself.
+
+If VS Code reports a missing viewer command, open **Extensions**, find
+**Python** and **OCP CAD Viewer**, and select **Enable (Workspace)** for each
+disabled extension. Enable **Python Environments** here too if you use it
+to manage interpreter selection. If VS Code requests a reload, reload this
+window. Check **Python: Select Interpreter** for the shared environment at
+`~/.cache/ezbuild123d/venv/bin/python`. **OCP CAD Viewer: Open viewer** should
+then be available in the Command Palette.
 
 ## Configure the parent project
 

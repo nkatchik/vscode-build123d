@@ -12,12 +12,7 @@ def main() -> int:
     args = parse_args()
     viewer_port = args.port
 
-    try:
-        loaded = load_model(args.model)
-    except (ModelLoadError, ProjectError) as exc:
-        print(f"Model load failed: {exc}")
-        return 1
-
+    # Check the viewer before spending time building a large assembly.
     if not args.no_viewer:
         try:
             viewer_port = wait_for_ocp_viewer(args.port, args.viewer_timeout)
@@ -26,6 +21,12 @@ def main() -> int:
             if exc.__cause__ is not None:
                 print(f"{type(exc.__cause__).__name__}: {exc.__cause__}")
             return 2
+
+    try:
+        loaded = load_model(args.model)
+    except (ModelLoadError, ProjectError) as exc:
+        print(f"Model load failed: {exc}")
+        return 1
 
     if args.topology:
         print()

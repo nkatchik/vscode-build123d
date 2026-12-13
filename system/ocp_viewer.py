@@ -32,7 +32,8 @@ def wait_for_ocp_viewer(port: int, timeout: float) -> int:
 
     raise ViewerError(
         f"OCP CAD Viewer is not listening on 127.0.0.1:{port}. "
-        "The viewer did not start in time. Run View again once it is up."
+        "In Extensions, enable Python and OCP CAD Viewer for this workspace. "
+        "Then run OCP CAD Viewer: Open viewer and retry View."
     )
 
 

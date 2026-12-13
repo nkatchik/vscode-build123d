@@ -14,7 +14,7 @@
       "command": "runCommands",
       "args": {
         "commands": [
-          "ocpCadViewer.openViewer",
+          "ocpCadViewer.ocpCadViewer",
           {
             "command": "workbench.action.quickOpen",
             "args": "edt OCP CAD Viewer"
