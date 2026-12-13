@@ -3,7 +3,8 @@
   "options": {
     "cwd": "${workspaceFolder}",
     "env": {
-      "PYTHONPYCACHEPREFIX": "${userHome}/.cache/ezbuild123d/pycache"
+      "PYTHONPYCACHEPREFIX": "${userHome}/.cache/ezbuild123d/pycache",
+      "PYTHONPATH": "${workspaceFolder}/.vscode"
     }
   },
   "inputs": [
@@ -39,7 +40,8 @@
         "cwd": "${workspaceFolder}",
         "env": {
           "PYTHONPYCACHEPREFIX": "${userHome}/.cache/ezbuild123d/pycache",
-          "OCP_CAD_VIEWER_OPENED": "${input:openOcpViewer}"
+          "OCP_CAD_VIEWER_OPENED": "${input:openOcpViewer}",
+          "PYTHONPATH": "${workspaceFolder}/.vscode"
         }
       },
       "group": {
@@ -85,8 +87,7 @@
       "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
       "args": [
         "-m",
-        "unittest",
-        "discover",
+        "system.run_tests",
         "-v"
       ],
       "presentation": {
@@ -123,7 +124,7 @@
       "type": "process",
       "command": "python3",
       "args": [
-        "system/bootstrap_env.py"
+        ".vscode/system/bootstrap_env.py"
       ],
       "runOptions": {
         "runOn": "folderOpen"

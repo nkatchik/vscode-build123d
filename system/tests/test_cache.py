@@ -1,0 +1,61 @@
+"""Shared environment and offline runtime reuse. No network or real cache writes."""
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from system import bootstrap_env, cache_paths, python_runtime
+
+
+class CacheTests(TestCase):
+    def test_shared_environment_and_lock(self):
+        root = Path.home() / ".cache" / "ezbuild123d"
+        self.assertEqual(cache_paths.CACHE_ROOT, root)
+        self.assertEqual(bootstrap_env.VENV, root / "venv")
+        self.assertEqual(bootstrap_env.BASE.parent, bootstrap_env.VENV)
+        self.assertEqual(bootstrap_env.STATE.parent, bootstrap_env.VENV)
+        self.assertEqual(bootstrap_env.LOCK, root / "bootstrap.lock")
+        self.assertEqual(bootstrap_env.PREVIOUS.parent, root)
+
+    def test_switching_checkouts_does_not_reinstall(self):
+        def key(name, packages, viewer):
+            project = {
+                "name": name,
+                "dependencies": packages,
+                "optional-dependencies": {"viewer": [viewer]},
+            }
+            return bootstrap_env.fingerprint(bootstrap_env.dependency_list(project))
+
+        first = key("project-a", ["a", "b"], "viewer")
+        self.assertEqual(first, key("project-b", ["b", "a"], "viewer"))
+        self.assertNotEqual(first, key("project-b", ["a", "b==2"], "viewer"))
+        self.assertNotEqual(first, key("project-b", ["a", "b"], "viewer==2"))
+
+    def test_editor_selection_is_separate(self):
+        with TemporaryDirectory() as tmp:
+            first = Path(tmp) / "one" / "case"
+            second = Path(tmp) / "two" / "case"
+            cache = cache_paths.workspace_cache
+            self.assertNotEqual(cache(first), cache(second))
+            self.assertEqual(cache(first), cache(first / "folder" / ".."))
+
+    def test_verified_runtime_reuse_and_repair(self):
+        data = b"test runtime"
+        target = "test-platform"
+        with (TemporaryDirectory() as tmp,
+              patch.object(python_runtime, "CACHE_ROOT", Path(tmp)),
+              patch.dict(python_runtime.SHA256, {target: sha256(data).hexdigest()}),
+              patch.object(python_runtime, "urlopen") as download):
+            download.side_effect = [BytesIO(data), BytesIO(b"invalid"), BytesIO(data)]
+            archive = python_runtime._verified_archive(target)
+            self.assertEqual(archive.parent, Path(tmp) / "python")
+            self.assertEqual(python_runtime._verified_archive(target), archive)
+            download.assert_called_once()
+            archive.write_bytes(b"damaged")
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                python_runtime._verified_archive(target)
+            self.assertEqual(archive.read_bytes(), b"damaged")
+            self.assertEqual(python_runtime._verified_archive(target).read_bytes(), data)
+            self.assertEqual(list(archive.parent.iterdir()), [archive])
