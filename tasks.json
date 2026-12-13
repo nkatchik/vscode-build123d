@@ -9,17 +9,19 @@
   },
   "inputs": [
     {
-      "id": "openOcpViewer",
+      "id": "openViewer",
       "type": "command",
       "command": "runCommands",
       "args": {
         "commands": [
-          "ocpCadViewer.ocpCadViewer",
           {
-            "command": "workbench.action.quickOpen",
-            "args": "edt OCP CAD Viewer"
-          },
-          "workbench.action.acceptSelectedQuickOpenItem"
+            "command": "workbench.action.browser.open",
+            "args": {
+              "url": "http://127.0.0.1:39391/ezbuild123d",
+              "openToSide": true,
+              "reuseUrlFilter": "http://127.0.0.1:*/viewer?ezbuild123d=1*"
+            }
+          }
         ]
       }
     }
@@ -28,20 +30,18 @@
     {
       "label": "View",
       "type": "process",
-      "dependsOn": "Bootstrap",
+      "dependsOn": "Prepare viewer",
       "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
       "args": [
         "-m",
-        "system.view_model",
-        "--viewer-timeout",
-        "10"
+        "system.view_model"
       ],
       "options": {
         "cwd": "${workspaceFolder}",
         "env": {
           "PYTHONPYCACHEPREFIX": "${userHome}/.cache/ezbuild123d/pycache",
-          "OCP_CAD_VIEWER_OPENED": "${input:openOcpViewer}",
-          "PYTHONPATH": "${workspaceFolder}/.vscode"
+          "PYTHONPATH": "${workspaceFolder}/.vscode",
+          "CAD_BROWSER": "${input:openViewer}"
         }
       },
       "group": {
@@ -137,6 +137,24 @@
       },
       "icon": {
         "id": "package"
+      },
+      "problemMatcher": [],
+      "hide": true
+    },
+    {
+      "label": "Prepare viewer",
+      "type": "process",
+      "dependsOn": "Bootstrap",
+      "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
+      "args": [
+        "-m",
+        "system.viewer_server"
+      ],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "clear": true,
+        "close": true
       },
       "problemMatcher": [],
       "hide": true

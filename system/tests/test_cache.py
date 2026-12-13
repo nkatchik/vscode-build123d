@@ -30,7 +30,8 @@ class CacheTests(TestCase):
 
     def test_tools_own_the_viewer_dependency(self):
         packages = bootstrap_env.dependency_list({"dependencies": ["build123d"]})
-        self.assertTrue(any(pkg.startswith("ocp-vscode") for pkg in packages))
+        for requirement in ("yacv-server", "ocp-tessellate"):
+            self.assertTrue(any(pkg.startswith(requirement) for pkg in packages))
 
     def test_shared_requirements_invalidate_the_cache(self):
         with TemporaryDirectory() as tmp, patch.object(bootstrap_env, "TOOLS", Path(tmp)):
@@ -43,7 +44,7 @@ class CacheTests(TestCase):
             second = bootstrap_env.dependency_list(project)
             self.assertNotEqual(bootstrap_env.fingerprint(first), bootstrap_env.fingerprint(second))
 
-    def test_editor_selection_is_separate(self):
+    def test_viewer_state_is_separate(self):
         with TemporaryDirectory() as tmp:
             first = Path(tmp) / "one" / "case"
             second = Path(tmp) / "two" / "case"

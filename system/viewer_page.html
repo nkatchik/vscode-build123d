@@ -1,0 +1,350 @@
+<!-- Loaded alongside the viewer bundled with yacv-server. No remote assets. -->
+<style>
+  #main:not(:has(model-viewer)) > div { display: none; }
+  model-viewer::part(default-poster) { display: none; }
+  #main:not(:has(model-viewer))::before {
+    content: 'Waiting for the model…';
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 14px; color: #929da9; pointer-events: none;
+  }
+  #filter-parts {
+    width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; font-size: 14px;
+    background: rgb(127 127 127 / 20%); color: inherit; outline-offset: -1px;
+  }
+  .assembly-list { display: flex; flex-direction: column; }
+  .assembly-list > * { flex: none; }
+  .assembly-list[data-empty]::after {
+    content: 'No matching parts'; padding: 22px; font-size: 13px; opacity: .7; text-align: center;
+  }
+  .assembly-list > [hidden] { display: none !important; }
+  .assembly-list > .v-toolbar { position: sticky; top: 0; z-index: 5; }
+  .assembly-list .model-name {
+    grid-column: 2 / -1; grid-row: 1; width: auto; min-width: 0;
+    font-size: 0 !important; display: block !important;
+  }
+  .assembly-list .model-name::before {
+    content: attr(data-part); font-size: 13px; line-height: 18px;
+    display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  /* Leave the same space for the visibility control at every level. */
+  .assembly-list > .v-expansion-panels, .assembly-group { position: relative; }
+  .assembly-visibility {
+    position: absolute; top: 0; right: 0; z-index: 3; display: grid; place-items: center;
+    cursor: pointer; width: 39px; height: 39px;
+  }
+  .assembly-visibility input { width: 15px; height: 15px; cursor: pointer; accent-color: #73b5e6; }
+  .assembly-visibility:hover { background: rgb(127 127 127 / 14%); }
+  .assembly-list .v-expansion-panel-title {
+    display: grid; grid-template-columns: 11px minmax(0, 1fr) 24px; column-gap: 9px;
+    grid-template-rows: 39px; padding: 0 39px 0 var(--indent); min-height: 39px;
+  }
+  .assembly-list .v-expansion-panel-title > .v-expansion-panel-title__icon,
+  .assembly-list .v-expansion-panel-title > .v-spacer,
+  .assembly-list .v-expansion-panel-title[aria-expanded="false"] > :is(.v-btn, .v-btn-toggle) {
+    display: none;
+  }
+  .assembly-list .v-expansion-panel-title > .v-btn-toggle { grid-area: 2 / 2; justify-self: start; }
+  .assembly-list .v-expansion-panel-title > .v-btn { grid-area: 2 / 3; }
+  .assembly-group {
+    padding: 0 39px 0 var(--indent);
+    background: rgb(127 127 127 / 10%); border-bottom: 1px solid rgb(127 127 127 / 18%);
+  }
+  .assembly-group:hover { background: rgb(127 127 127 / 19%); }
+  .assembly-group > button {
+    display: flex; align-items: center; gap: 9px; width: 100%; height: 39px;
+    appearance: none; background: none; border: none; padding: 0; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 550; color: inherit; text-align: left;
+  }
+  .assembly-list .v-expansion-panel-title::before,
+  .assembly-group > button::before {
+    content: ''; width: 7px; height: 7px; flex: none; margin: 0 2px;
+    border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+  }
+  .assembly-list .v-expansion-panel-title[aria-expanded="true"]::before,
+  .assembly-group > button[aria-expanded="true"]::before { transform: rotate(45deg); }
+  .assembly-group span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .assembly-group small { margin-left: auto; opacity: .7; font-variant-numeric: tabular-nums; }
+  .assembly-modes { display: flex; gap: 4px; padding: 0 0 9px 20px; }
+  .assembly-modes[hidden] { display: none; }
+  .assembly-modes button {
+    flex: 1; height: 26px; min-width: 0; cursor: pointer; border-radius: 5px;
+    color: inherit; font: inherit; font-size: 12px; font-weight: 500;
+    border: 1px solid rgb(140 145 153 / 38%); background: transparent;
+  }
+  .assembly-modes button[aria-pressed="true"] {
+    background: #8ac7f3; border-color: #8ac7f3; color: #102d44;
+  }
+  .assembly-modes button[aria-pressed="mixed"] {
+    border-style: dashed; border-color: #67a6d6; background: rgb(103 166 214 / 18%);
+  }
+  .assembly-modes button:is(:hover, :focus-visible) { outline: 1px solid currentColor; }
+</style>
+<script type="module">
+  const features = ["Faces", "Edges", "Vertices"];
+  const facesOnly = [true, false, false];
+
+  // YACV enables every layer on a mesh's first before-render. Let Vue apply
+  // that update, then initialise just the new rows before the browser paints.
+  document.addEventListener("before-render", ev => {
+    if (ev.target.localName === "model-viewer") queueMicrotask(initialiseParts);
+  }, true);
+  document.addEventListener("load", async ev => {
+    if (ev.target.localName !== "model-viewer") return;
+    await initialiseParts();
+    fetch("/rendered", {method: "POST"});
+  }, true);
+
+  const search = document.createElement("input");
+  search.id = "filter-parts";
+  search.type = "search";
+  search.placeholder = "Filter parts…";
+  search.setAttribute("aria-label", "Filter by part or assembly");
+  const expanded = new Set();
+  const foldedMatches = new Set();
+  const groups = new Map();
+  const parts = new Map();
+  const separator = " › ";
+
+  // A checkbox sits beside the native panel, outside its expand button.
+  // Reuse it when YACV keeps the row across an assembly update.
+  function visibilityControl(row, path, members) {
+    let check = row.querySelector(":scope > .assembly-visibility input");
+    if (!check) {
+      const label = document.createElement("label");
+      label.className = "assembly-visibility";
+      check = document.createElement("input");
+      check.type = "checkbox";
+      label.append(check);
+      row.append(label);
+    }
+    check.setAttribute("aria-label", "Show " + path);
+    check.onchange = () => setVisibility(members(), check.checked);
+    return check;
+  }
+
+  const isActive = button => button.classList.contains("v-btn--active");
+
+  // Hide/show remembers each part's layers. A feature switch changes one
+  // layer only. Distinguish explicit hiding from switching off the last layer
+  // so switching from faces to edges still works across a mixed group.
+  let toggling = false;
+  function syncVisibility() {
+    if (toggling) return;
+    for (const part of parts.values()) {
+      if (!part.pending) part.active = part.switches.map(isActive);
+      part.visible = part.active.some(Boolean);
+      part.check.checked = part.visible;
+      if (part.visible) {
+        part.saved = part.active;
+        part.muted = false;
+      }
+    }
+    for (const group of groups.values()) {
+      const rows = group.matches;
+      const visible = rows.filter(p => p.visible).length;
+      group.check.indeterminate = visible > 0 && visible < rows.length;
+      group.check.checked = visible > 0 && visible === rows.length;
+      // Preserve parts hidden via their checkboxes when inspecting siblings.
+      const included = rows.filter(p => !p.muted);
+      group.targets = included.length ? included : rows;
+      group.modes.forEach((button, index) => {
+        const on = group.targets.filter(p => p.active[index]).length;
+        const state = !on ? "false" : on === group.targets.length ? "true" : "mixed";
+        button.setAttribute("aria-pressed", state);
+      });
+    }
+  }
+
+  async function setFeatures(rows, enabled) {
+    toggling = true;
+    try {
+      for (let i = 0; i < features.length; i++) {
+        for (const part of rows) {
+          const button = part.switches[i];
+          if (button && isActive(button) !== enabled(part, i)) button.click();
+        }
+        // Vue applies the feature toggle before reading the next switch.
+        await Promise.resolve();
+      }
+    } finally {
+      toggling = false;
+      syncVisibility();
+    }
+  }
+
+  async function initialiseParts() {
+    // The capture listener runs before YACV's own before-render handler.
+    await Promise.resolve();
+    const added = [...parts.values()].filter(p => p.pending);
+    if (!added.length) return;
+    for (const part of added) {
+      part.pending = false;
+      // A wire or point has no surface. Show its first available layer.
+      if (part.active === facesOnly && !isActive(part.switches[0])) {
+        const index = part.switches.findIndex(isActive);
+        if (index >= 0) part.active = features.map((_, i) => i === index);
+      }
+    }
+    await setFeatures(added, (part, index) => part.active[index]);
+  }
+
+  function setVisibility(rows, show) {
+    for (const part of rows) part.muted = !show;
+    return setFeatures(rows.filter(p => p.visible !== show), (part, i) => show && part.saved[i]);
+  }
+
+  function groupModes(group) {
+    const bar = document.createElement("div");
+    bar.className = "assembly-modes";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Display " + group.path);
+    group.row.append(bar);
+    group.modes = features.map((feature, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = feature;
+      button.title = feature + " · " + group.path;
+      button.addEventListener("click", () => {
+        const enable = group.targets.some(p => !p.active[index]);
+        setFeatures(group.targets, (part, i) => i === index ? enable : part.active[i]);
+      });
+      bar.append(button);
+      return button;
+    });
+    return bar;
+  }
+
+  function createGroup(path, name, anchor) {
+    const row = document.createElement("div");
+    row.className = "assembly-group";
+    row.innerHTML = '<button type="button"><span></span><small></small></button>';
+    const button = row.firstElementChild;
+    const group = {path, row, button, children: [], members: []};
+    group.check = visibilityControl(row, path, () => group.matches);
+    group.bar = groupModes(group);
+    button.firstElementChild.textContent = name;
+    button.title = path;
+    button.setAttribute("aria-label", name);
+    button.addEventListener("click", () => {
+      const state = search.value.trim() ? foldedMatches : expanded;
+      if (state.has(path)) state.delete(path);
+      else state.add(path);
+      layout();
+    });
+    anchor.before(row);
+    groups.set(path, group);
+    return group;
+  }
+
+  let roots = [];
+  let list;
+  function layout() {
+    const query = search.value.trim().toLowerCase();
+    let order = 0;
+    function visit(node, depth, visible) {
+      const {row, path} = node;
+      row.style.order = ++order;
+      row.style.setProperty("--indent", Math.min(depth, 4) * 12 + 8 + "px");
+      if (!node.children) {
+        row.hidden = !visible || !path.toLowerCase().includes(query);
+        return;
+      }
+      node.matches = node.members.filter(p => p.path.toLowerCase().includes(query));
+      row.hidden = !visible || !node.matches.length;
+      const open = query ? !foldedMatches.has(path) : expanded.has(path);
+      node.button.setAttribute("aria-expanded", String(open));
+      node.bar.hidden = !open;
+      node.button.lastElementChild.textContent = node.matches.length;
+      node.check.title = query ? "Show or hide matching parts" : "Show or hide the entire group";
+      for (const child of node.children) visit(child, depth + 1, !row.hidden && open);
+    }
+    for (const node of roots) visit(node, 0, true);
+    list.toggleAttribute("data-empty", !roots.some(node => !node.row.hidden));
+    syncVisibility();
+  }
+
+  // Updated meshes can return at the end of YACV's flat list. Order the rows
+  // as a tree without moving Vue-owned panels or breaking their controls.
+  function rebuild() {
+    const previous = new Map(parts);
+    for (const group of groups.values()) group.row.remove();
+    groups.clear();
+    parts.clear();
+    roots = [];
+    for (const label of list.querySelectorAll(".model-name")) {
+      const path = label.textContent;
+      const names = path.split(separator);
+      const row = label.closest(".v-expansion-panels");
+      const title = label.closest(".v-expansion-panel-title");
+      label.title = path;
+      label.dataset.part = names.pop();
+      title.setAttribute("aria-label", path);
+      const switches = [...title.querySelectorAll(".v-btn-toggle button")];
+      const old = previous.get(path);
+      const part = {
+        path, row, switches, ancestors: [],
+        pending: !old || old.row !== row || old.pending,
+        active: old?.active ?? facesOnly,
+        saved: old?.saved ?? facesOnly,
+        muted: old?.muted ?? false,
+      };
+      part.check = visibilityControl(row, path, () => [part]);
+      part.check.title = "Show or hide this part";
+      parts.set(path, part);
+      let branch = roots;
+      for (const name of names) {
+        const parent = part.ancestors.at(-1);
+        const key = parent ? parent + separator + name : name;
+        part.ancestors.push(key);
+        if (!groups.has(key)) branch.push(createGroup(key, name, row));
+        const group = groups.get(key);
+        group.members.push(part);
+        branch = group.children;
+      }
+      branch.push(part);
+    }
+    layout();
+  }
+
+  search.addEventListener("input", () => { foldedMatches.clear(); layout(); });
+  search.addEventListener("keydown", ev => ev.stopPropagation());
+
+  function mount() {
+    const first = document.querySelector(".model-name");
+    if (!first) return;
+    list = first.closest(".v-expansion-panels").parentElement;
+    const toolbar = first.closest(".v-navigation-drawer").querySelector(".v-toolbar-title");
+    initial.disconnect();
+    toolbar.replaceChildren(search);
+    list.classList.add("assembly-list");
+    rebuild();
+    const observer = new MutationObserver(changes => {
+      if (changes.some(c => c.target === list &&
+          [...c.addedNodes, ...c.removedNodes].some(n => n.matches?.(".v-expansion-panels")))) {
+        rebuild();
+      }
+      for (const {target, attributeName} of changes) {
+        // Reveal a part opened by YACV's pick-in-view tool.
+        if (attributeName === "aria-expanded" && target.matches('.v-expansion-panel-title[aria-expanded="true"]')) {
+          const part = parts.get(target.getAttribute("aria-label"));
+          if (part?.row.hidden) {
+            search.value = "";
+            part.ancestors.forEach(key => expanded.add(key));
+            layout();
+            part.row.scrollIntoView({block: "nearest"});
+          }
+        }
+      }
+      if (changes.some(c => c.attributeName === "class" && c.target.matches(".v-btn-toggle button"))) {
+        syncVisibility();
+      }
+    });
+    observer.observe(list, {
+      childList: true, subtree: true, attributeFilter: ["class", "aria-expanded"],
+    });
+  }
+
+  const initial = new MutationObserver(mount);
+  initial.observe(document.body, {childList: true, subtree: true});
+  mount();
+</script>

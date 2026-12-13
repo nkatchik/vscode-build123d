@@ -1,9 +1,5 @@
 {
-    "recommendations": [
-        "actboy168.tasks",
-        "augustocdias.tasks-shell-input",
-        "ms-python.python",
-        "ms-python.vscode-python-envs",
-        "bernhard-42.ocp-cad-viewer"
-    ]
+  "recommendations": [
+    "actboy168.tasks"
+  ]
 }

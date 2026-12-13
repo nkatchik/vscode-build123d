@@ -1,1 +1,2 @@
-ocp-vscode>=4.3,<5
+yacv-server==0.13.0
+ocp-tessellate>=3.7,<3.8

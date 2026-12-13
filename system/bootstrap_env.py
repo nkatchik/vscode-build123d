@@ -179,7 +179,8 @@ def dependency_reasons(fingerprint: str, force: bool) -> list[str]:
 
 def check_imports(*, quiet: bool) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [str(PYTHON), "-I", "-B", "-c", "import build123d, ocp_vscode"],
+        [str(PYTHON), "-I", "-B", "-c", "import build123d, yacv_server, ocp_tessellate"],
+        env=dict(os.environ, YACV_DISABLE_SERVER="1"),
         cwd=CACHE_ROOT,
         stdout=subprocess.DEVNULL if quiet else None,
         stderr=subprocess.DEVNULL if quiet else None,

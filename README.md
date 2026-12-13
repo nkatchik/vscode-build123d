@@ -1,7 +1,7 @@
 # VS Code tools for build123d
 
 Mount this repository as a project's `.vscode` directory. It supplies the
-Python bootstrap, model loader, OCP viewer bridge, STEP/STL exporter, test runner
+Python bootstrap, model loader, local CAD viewer, STEP/STL exporter, test runner
 and VS Code tasks. The parent repository owns the model and its print workflow.
 
 ## Add to a project
@@ -15,26 +15,59 @@ git commit -m "Add the build123d VS Code tools"
 
 For a project that already uses this submodule, run
 `git submodule update --init --recursive` from the project root.
-Open that root in VS Code. Install and enable **Python** (Microsoft) and
-**OCP CAD Viewer** (Bernhard Walter) in the workspace.
+Open the parent folder in VS Code Desktop with the integrated browser available.
+The task uses the built-in browser command and its URL reuse option, tested on VS Code 1.150.
+The optional **Tasks** extension adds buttons to the status bar. The default
+build shortcut also runs **View**.
 
 ## Opening the viewer
 
-**View** uses the model configured in the parent project's `pyproject.toml`
-even when the active tab is a README, settings file or the viewer itself.
+Run **View** from any tab. [Yet Another CAD Viewer](https://github.com/yeicor-3d/yet-another-cad-viewer)
+opens beside the code. Run **View** again after an edit to update the same
+tab. The task waits for the browser to load the scene. VS Code needs no
+Python or OCP editor extensions. This preview does not provide a Python debugger.
 
-If VS Code reports a missing viewer command, open **Extensions**, find
-**Python** and **OCP CAD Viewer**, and select **Enable (Workspace)** for each
-disabled extension. Enable **Python Environments** here too if you use it
-to manage interpreter selection. If VS Code requests a reload, reload this
-window. Check **Python: Select Interpreter** for the shared environment at
-`~/.cache/ezbuild123d/venv/bin/python`. **OCP CAD Viewer: Open viewer** should
-then be available in the Command Palette.
+- Use the bottom corner arrows to open the sidebars in a narrow editor.
+- Click a name to expand its row. Use the checkbox on the right to show or
+  hide a whole assembly or an individual part. To inspect one part, uncheck
+  its group and check just that part. A dash indicates a partly visible group.
+- Expand a group for **Faces**, **Edges** and **Vertices**. New solids start
+  with faces only. A shape with no faces starts with its edges or points.
+  Blue means on. A dashed outline means only some parts have that layer on.
+  Click a mixed setting to enable it across the group.
+- Layer changes leave hidden siblings alone while other parts are visible.
+  If the whole group is hidden, selecting a layer brings it back in that mode.
+  Search narrows both layer and visibility changes to matching parts.
+- Expand a part to adjust its own layers, opacity, explosion or clipping.
+  Its checkbox remembers its layers. The explosion slider illustrates
+  separation and does not simulate an assembly path.
+- Turn on selection in **Tools** to inspect faces, edges and vertices.
+  Measurements use the displayed mesh in millimetres. Check critical fits
+  against the original CAD geometry, especially on curved surfaces.
+
+The task uses the viewer bundled with `yacv-server` and prepares a separate
+GLB for each part using `ocp-tessellate`. The local preview keeps the scene
+in memory, independent of Export. The hidden **Prepare viewer** task starts
+one loopback server per checkout. Closing the last viewer tab lets it stop
+after 90 seconds. The task uses a one-time redirect from
+`127.0.0.1:39391/ezbuild123d` to the checkout’s port because VS Code takes
+literal command inputs. The redirect serves no geometry. The private control
+socket and log live under `~/.cache/ezbuild123d`.
+
+If the integrated browser cannot open, run the command below and open its
+printed URL in a browser. Leave the tab open across builds.
+
+```sh
+python3 .vscode/system/bootstrap_env.py --run -m system.view_model
+```
+
+Use `--port NUMBER` to choose the local YACV port before starting a session.
+An existing session uses its original port. Use `--no-viewer` for a headless build.
 
 ## Configure the parent project
 
 Keep the model's dependencies and entry points in the parent project's
-`pyproject.toml`. The viewer bridge is supplied by this submodule's
+`pyproject.toml`. The viewer is supplied by this submodule's
 [requirements.txt](requirements.txt). Bootstrap combines the two lists
 before checking or updating the shared environment.
 
@@ -85,7 +118,7 @@ their dependency requirements compatible.
 
 | Task | Action |
 | --- | --- |
-| View (default build) | Show the configured model in OCP CAD Viewer |
+| View (default build) | Open or refresh the configured model in the integrated browser |
 | Export | Write STEP and STL, then run the project's optional export function |
 | Test | Run the shared tools' tests and the project's test suite |
 | Verify | Run the module configured by the host project, if provided |
