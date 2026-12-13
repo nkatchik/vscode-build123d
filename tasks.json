@@ -1,0 +1,147 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "env": {
+      "PYTHONPYCACHEPREFIX": "${userHome}/.cache/ezbuild123d/pycache"
+    }
+  },
+  "inputs": [
+    {
+      "id": "openOcpViewer",
+      "type": "command",
+      "command": "runCommands",
+      "args": {
+        "commands": [
+          "ocpCadViewer.openViewer",
+          {
+            "command": "workbench.action.quickOpen",
+            "args": "edt OCP CAD Viewer"
+          },
+          "workbench.action.acceptSelectedQuickOpenItem"
+        ]
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "label": "View",
+      "type": "process",
+      "dependsOn": "Bootstrap",
+      "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
+      "args": [
+        "-m",
+        "system.view_model",
+        "--viewer-timeout",
+        "10"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONPYCACHEPREFIX": "${userHome}/.cache/ezbuild123d/pycache",
+          "OCP_CAD_VIEWER_OPENED": "${input:openOcpViewer}"
+        }
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "clear": true,
+        "panel": "dedicated",
+        "reveal": "silent"
+      },
+      "icon": {
+        "id": "play"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Export",
+      "type": "process",
+      "dependsOn": "Bootstrap",
+      "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
+      "args": [
+        "-m",
+        "system.export_model",
+        "--print-files",
+        "--output-dir",
+        "out"
+      ],
+      "presentation": {
+        "clear": true,
+        "panel": "dedicated",
+        "reveal": "silent"
+      },
+      "icon": {
+        "id": "save"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test",
+      "type": "process",
+      "dependsOn": "Bootstrap",
+      "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-v"
+      ],
+      "presentation": {
+        "clear": true,
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "icon": {
+        "id": "beaker"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Verify print pack",
+      "type": "process",
+      "dependsOn": "Bootstrap",
+      "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
+      "args": [
+        "-m",
+        "system.verify_print_pack"
+      ],
+      "presentation": {
+        "clear": true,
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "icon": {
+        "id": "beaker"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Bootstrap",
+      "type": "process",
+      "command": "python3",
+      "args": [
+        "system/bootstrap_env.py"
+      ],
+      "runOptions": {
+        "runOn": "folderOpen"
+      },
+      "presentation": {
+        "clear": true,
+        "close": true,
+        "echo": false,
+        "focus": false,
+        "panel": "dedicated",
+        "reveal": "silent",
+        "showReuseMessage": false
+      },
+      "icon": {
+        "id": "package"
+      },
+      "problemMatcher": [],
+      "hide": true
+    }
+  ]
+}
