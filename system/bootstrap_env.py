@@ -36,8 +36,10 @@ LOCK = CACHE_ROOT / "bootstrap.lock"
 
 
 def dependency_list(project: dict) -> list[str]:
-    """Both script workspaces share packages, independent of their names and locations."""
-    return sorted(set(project["dependencies"] + project["optional-dependencies"]["viewer"]))
+    """Merge model and tool requirements before fingerprinting and installing."""
+    lines = (TOOLS / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    tools = {line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")}
+    return sorted(tools.union(project.get("dependencies", [])))
 
 
 def requirements() -> list[str]:
@@ -177,7 +179,7 @@ def dependency_reasons(fingerprint: str, force: bool) -> list[str]:
 
 def check_imports(*, quiet: bool) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [str(PYTHON), "-I", "-B", "-c", "import build123d, ezdxf, shapely, ocp_vscode"],
+        [str(PYTHON), "-I", "-B", "-c", "import build123d, ocp_vscode"],
         cwd=CACHE_ROOT,
         stdout=subprocess.DEVNULL if quiet else None,
         stderr=subprocess.DEVNULL if quiet else None,

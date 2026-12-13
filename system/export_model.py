@@ -3,30 +3,31 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from . import project
 from .exports import export_model
 from .model_loader import ModelLoadError, load_model
-from .project import ProjectError
 
 
 def main() -> int:
     args = parse_args()
-
     try:
         loaded = load_model(args.model)
+        output = args.output_dir or loaded.output_dir
         exported = export_model(
-            loaded.part, args.output_dir, loaded.name,
-            print_export=loaded.export_print_files if args.print_files else None,
+            loaded.part, output, loaded.name,
+            export_hook=None if args.model_only else loaded.export_hook,
         )
-    except (ModelLoadError, ProjectError, OSError, RuntimeError, ValueError) as exc:
+    except (ModelLoadError, project.ProjectError, OSError, RuntimeError, ValueError) as exc:
         print(f"Model export failed: {exc}")
         return 1
 
     print(f"Exported {loaded.name}:")
     print(f"- {exported.step}")
     print(f"- {exported.stl}")
-    if exported.archive is not None:
-        print(f"- {args.output_dir / exported.step.stem}")
-        print(f"- {exported.archive}")
+    if exported.extra is not None:
+        if (output / exported.step.stem).is_dir():
+            print(f"- {output / exported.step.stem}")
+        print(f"- {exported.extra}")
     return 0
 
 
@@ -38,15 +39,14 @@ def parse_args() -> argparse.Namespace:
         help="Override the project model with an explicit Python file.",
     )
     parser.add_argument(
-        "--print-files",
+        "--model-only",
         action="store_true",
-        help="Also export print-ready parts and plates when the model provides them.",
+        help="Write just the STEP and STL, skipping the project export hook.",
     )
     parser.add_argument(
         "--output-dir",
-        default=Path("out"),
         type=Path,
-        help="Directory for exported files.",
+        help="Override the configured output directory (default: out).",
     )
     return parser.parse_args()
 

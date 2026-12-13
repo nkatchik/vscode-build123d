@@ -65,10 +65,7 @@
       "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
       "args": [
         "-m",
-        "system.export_model",
-        "--print-files",
-        "--output-dir",
-        "out"
+        "system.export_model"
       ],
       "presentation": {
         "clear": true,
@@ -101,13 +98,13 @@
       "problemMatcher": []
     },
     {
-      "label": "Verify print pack",
+      "label": "Verify",
       "type": "process",
       "dependsOn": "Bootstrap",
       "command": "${userHome}/.cache/ezbuild123d/venv/bin/python",
       "args": [
         "-m",
-        "system.verify_print_pack"
+        "system.verify"
       ],
       "presentation": {
         "clear": true,

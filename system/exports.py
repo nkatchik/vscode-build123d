@@ -18,7 +18,7 @@ STL_ANGULAR_TOLERANCE = 0.05
 class ExportedFiles:
     step: Path
     stl: Path
-    archive: Path | None = None
+    extra: Path | None = None
 
 
 def export_model(
@@ -26,13 +26,13 @@ def export_model(
     output_dir: Path,
     name: str,
     *,
-    print_export: Callable[[Path, Path, Any], Path] | None = None,
+    export_hook: Callable[[Path, Path, Any], Path | None] | None = None,
 ) -> ExportedFiles:
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = _file_stem(name)
 
     # build123d can report a failed write by returning False. Keep the last
-    # usable pair intact and never let a print pack pick up an earlier STEP.
+    # usable pair intact and pass the fresh STEP to the project hook.
     with TemporaryDirectory(dir=output_dir, prefix=".export-") as work:
         step = Path(work) / f"{stem}.step"
         stl = Path(work) / f"{stem}.stl"
@@ -46,11 +46,11 @@ def export_model(
         ):
             raise RuntimeError(f"Could not export {stl.name}")
 
-        archive = print_export(output_dir / stem, step, part) if print_export else None
+        extra = export_hook(output_dir / stem, step, part) if export_hook else None
         return ExportedFiles(
             step=step.replace(output_dir / step.name),
             stl=stl.replace(output_dir / stl.name),
-            archive=archive,
+            extra=extra,
         )
 
 

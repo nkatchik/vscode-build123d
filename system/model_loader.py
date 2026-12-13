@@ -25,13 +25,29 @@ class LoadedModel:
     path: Path
     name: str
     part: Any
-    export_print_files: Callable[[Path, Path, Any], Path] | None = None
+    output_dir: Path
+    module: ModuleType
+    export_name: str | None
+
+    @property
+    def export_hook(self) -> Callable[[Path, Path, Any], Path | None] | None:
+        """Only Export needs to resolve the project's optional callback."""
+        if self.export_name is None:
+            return None
+        hook = getattr(self.module, self.export_name, None)
+        if not callable(hook):
+            raise ModelLoadError(f"{self.path} must define a callable {self.export_name!r}.")
+        return hook
 
 
 def load_model(path: Path | None = None) -> LoadedModel:
     """Load the configured project model or an explicit command-line override."""
+    # A one-off file can belong to a different project. Do not bind the
+    # configured entry point or export hook to it.
+    config = {}
     if path is None:
-        path = project.ROOT / project.setting("model")
+        config = project.settings("model", optional=("entry", "export", "output_dir"))
+        path = project.ROOT / config["model"]
     model_path = path.expanduser().resolve()
     if not model_path.is_file():
         raise ModelLoadError(f"Model file does not exist: {model_path}")
@@ -40,11 +56,14 @@ def load_model(path: Path | None = None) -> LoadedModel:
 
     module = _load_module(model_path)
     name = str(getattr(module, "MODEL_NAME", model_path.stem))
-    part = _find_part(module)
-
-    print_export = getattr(module, "export_print_files", None)
-    return LoadedModel(path=model_path, name=name, part=part,
-                       export_print_files=print_export if callable(print_export) else None)
+    return LoadedModel(
+        path=model_path,
+        name=name,
+        part=_find_part(module, config.get("entry")),
+        output_dir=project.ROOT / config.get("output_dir", "out"),
+        module=module,
+        export_name=config.get("export"),
+    )
 
 
 def _load_module(path: Path) -> ModuleType:
@@ -76,7 +95,13 @@ def _load_module(path: Path) -> ModuleType:
     return module
 
 
-def _find_part(module: ModuleType) -> Any:
+def _find_part(module: ModuleType, entry: str | None = None) -> Any:
+    if entry is not None:
+        if not hasattr(module, entry):
+            raise ModelLoadError(f"{module.__file__} has no model entry {entry!r}.")
+        value = getattr(module, entry)
+        return _validate_part(value() if callable(value) else value, entry)
+
     for name in MODEL_BUILDER_NAMES:
         builder = getattr(module, name, None)
         if callable(builder):

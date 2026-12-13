@@ -20,18 +20,28 @@ class CacheTests(TestCase):
         self.assertEqual(bootstrap_env.PREVIOUS.parent, root)
 
     def test_switching_checkouts_does_not_reinstall(self):
-        def key(name, packages, viewer):
-            project = {
-                "name": name,
-                "dependencies": packages,
-                "optional-dependencies": {"viewer": [viewer]},
-            }
+        def key(name, packages):
+            project = {"name": name, "dependencies": packages}
             return bootstrap_env.fingerprint(bootstrap_env.dependency_list(project))
 
-        first = key("project-a", ["a", "b"], "viewer")
-        self.assertEqual(first, key("project-b", ["b", "a"], "viewer"))
-        self.assertNotEqual(first, key("project-b", ["a", "b==2"], "viewer"))
-        self.assertNotEqual(first, key("project-b", ["a", "b"], "viewer==2"))
+        first = key("project-a", ["a", "b"])
+        self.assertEqual(first, key("project-b", ["b", "a"]))
+        self.assertNotEqual(first, key("project-b", ["a", "b==2"]))
+
+    def test_tools_own_the_viewer_dependency(self):
+        packages = bootstrap_env.dependency_list({"dependencies": ["build123d"]})
+        self.assertTrue(any(pkg.startswith("ocp-vscode") for pkg in packages))
+
+    def test_shared_requirements_invalidate_the_cache(self):
+        with TemporaryDirectory() as tmp, patch.object(bootstrap_env, "TOOLS", Path(tmp)):
+            requirements = Path(tmp) / "requirements.txt"
+            project = {"dependencies": ["a", "b"]}
+            requirements.write_text("# Tools\n\nb\nc>=1\n")
+            first = bootstrap_env.dependency_list(project)
+            self.assertEqual(first, ["a", "b", "c>=1"])
+            requirements.write_text("b\nc>=2\n")
+            second = bootstrap_env.dependency_list(project)
+            self.assertNotEqual(bootstrap_env.fingerprint(first), bootstrap_env.fingerprint(second))
 
     def test_editor_selection_is_separate(self):
         with TemporaryDirectory() as tmp:

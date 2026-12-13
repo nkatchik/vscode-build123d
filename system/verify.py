@@ -1,12 +1,12 @@
-"""Run the host project's print-pack verifier with its own command-line arguments."""
+"""Run the host project's verification module with its own command-line arguments."""
 import runpy
 
-from .project import ProjectError, setting
+from .project import ProjectError, settings
 
 
 def main():
     try:
-        module = setting("verify")
+        module = settings("verify")["verify"]
     except ProjectError as exc:
         raise SystemExit(str(exc)) from exc
     runpy.run_module(module, run_name="__main__", alter_sys=True)
