@@ -16,6 +16,7 @@ def main() -> int:
         exported = export_model(
             loaded.part, output, loaded.name,
             export_hook=None if args.model_only else loaded.export_hook,
+            publisher=None if args.model_only else loaded.publisher,
         )
     except (ModelLoadError, project.ProjectError, OSError, RuntimeError, ValueError) as exc:
         print(f"Model export failed: {exc}")
@@ -41,7 +42,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--model-only",
         action="store_true",
-        help="Write just the STEP and STL, skipping the project export hook.",
+        help="Write just the STEP and STL, skipping project callbacks.",
     )
     parser.add_argument(
         "--output-dir",

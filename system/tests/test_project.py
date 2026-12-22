@@ -71,3 +71,42 @@ class ProjectTests(TestCase):
                 model_loader.load_model()
             with self.assertRaisesRegex(SystemExit, "verify"):
                 verify.main()
+
+    def test_publication_is_explicit_and_exclusive(self):
+        model = self.root / "item.py"
+        model.write_text(
+            "from build123d import Box\nMODEL = Box(1, 1, 1)\n"
+            "def release(directory, step, stl, shape): pass\n"
+        )
+        self.config.write_text(
+            '[tool.ezbuild123d]\nmodel = "item.py"\npublish = "release"\n'
+        )
+        loaded = model_loader.load_model()
+        self.assertIsNone(loaded.export_hook)
+        self.assertEqual(loaded.publisher.__name__, "release")
+        self.assertIsNone(model_loader.load_model(model).publisher)
+        self.config.write_text(self.config.read_text() + 'export = "save"\n')
+        with self.assertRaisesRegex(model_loader.ModelLoadError, "publish"):
+            model_loader.load_model()
+
+    def test_export_command_delegates_both_models_unless_model_only(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from system import export_model
+
+        (self.root / "gear.py").write_text(
+            "from build123d import Box\nMODEL = Box(1, 2, 3)\n"
+            "def release(folder, step, stl, shape):\n"
+            "    folder.mkdir()\n"
+            "    step.replace(folder.parent / step.name)\n"
+            "    stl.replace(folder.parent / stl.name)\n"
+        )
+        self.config.write_text('[tool.ezbuild123d]\nmodel = "gear.py"\npublish = "release"\n')
+        for args in ([], ["--model-only"]):
+            out = self.root / ("simple" if args else "full")
+            with (self.subTest(args=args), redirect_stdout(StringIO()),
+                  patch("sys.argv", ["export", "--output-dir", str(out), *args])):
+                self.assertEqual(export_model.main(), 0)
+                self.assertEqual((out / "gear").is_dir(), not args)
+                for ext in ("step", "stl"):
+                    self.assertGreater((out / ("gear." + ext)).stat().st_size, 0)

@@ -97,6 +97,7 @@ your own function names and directories.
 | --- | --- | --- |
 | `entry` | `"make_wheel"` | Model attribute or zero-argument builder in the configured file |
 | `export` | `"write_drawing"` | Extra export function in the same file |
+| `publish` | `"publish_release"` | Project function that publishes all outputs together |
 | `output_dir` | `"generated"` | Export destination, defaulting to `out` |
 | `test_dir` | `"checks"` | Project test directory, defaulting to `tests` |
 | `verify` | `"checks.inspect_output"` | Python module run by **Verify** with any supplied arguments |
@@ -109,6 +110,14 @@ An export function receives `(directory, staged_step, shape)`. The first
 argument is the model's subdirectory in the output directory. The second
 is a temporary STEP path. Copy it during the call if needed. The function
 can return an additional output path or `None`.
+
+For a project with its own release transaction, set `publish` and omit
+`export`. The publisher receives `(directory, staged_step, staged_stl, shape)`.
+It owns publication of both files into `directory.parent` under their original
+names, along with any other project assets. It can return an additional output
+path or `None`. Both staged files are temporary. The tools make no further
+replacements after the publisher returns. With no publisher, a failed file
+replacement or extra export rolls back the model pair.
 
 ## Run
 

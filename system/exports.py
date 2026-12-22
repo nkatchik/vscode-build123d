@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from shutil import copy2
 from tempfile import TemporaryDirectory
 from typing import Any
 
@@ -21,13 +22,43 @@ class ExportedFiles:
     extra: Path | None = None
 
 
+def _install_pair(step, stl, output_dir, export_hook, part):
+    """Restore both outputs if a replacement or the optional extra export fails."""
+    work = step.parent
+    if export_hook:
+        # Keep the hook's promised temporary STEP separate from the live model.
+        (work / "hook").mkdir()
+        hook_step = copy2(step, work / "hook" / step.name)
+    installed = []
+    try:
+        for source in (step, stl):
+            target = output_dir / source.name
+            if target.is_symlink():
+                raise ValueError(f"Refusing to replace a symlink: {target}")
+            backup = copy2(target, work / ("old-" + source.name)) if target.exists() else None
+            source.replace(target)
+            installed.append((target, backup))
+        if export_hook:
+            return export_hook(output_dir / step.stem, hook_step, part)
+    except BaseException:
+        for target, backup in reversed(installed):
+            if backup is None:
+                target.unlink(missing_ok=True)
+            else:
+                backup.replace(target)
+        raise
+
+
 def export_model(
     part: Any,
     output_dir: Path,
     name: str,
     *,
     export_hook: Callable[[Path, Path, Any], Path | None] | None = None,
+    publisher: Callable[[Path, Path, Path, Any], Path | None] | None = None,
 ) -> ExportedFiles:
+    if publisher and export_hook:
+        raise ValueError("Choose either publish or export, not both.")
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = _file_stem(name)
 
@@ -46,12 +77,13 @@ def export_model(
         ):
             raise RuntimeError(f"Could not export {stl.name}")
 
-        extra = export_hook(output_dir / stem, step, part) if export_hook else None
-        return ExportedFiles(
-            step=step.replace(output_dir / step.name),
-            stl=stl.replace(output_dir / stl.name),
-            extra=extra,
-        )
+        if publisher:
+            # A project with its own release transaction needs both staged
+            # files before committing any output. Never swap again afterwards.
+            extra = publisher(output_dir / stem, step, stl, part)
+        else:
+            extra = _install_pair(step, stl, output_dir, export_hook, part)
+        return ExportedFiles(output_dir / step.name, output_dir / stl.name, extra)
 
 
 def _file_stem(name: str) -> str:

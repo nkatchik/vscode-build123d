@@ -28,15 +28,23 @@ class LoadedModel:
     output_dir: Path
     module: ModuleType
     export_name: str | None
+    publish_name: str | None = None
 
     @property
     def export_hook(self) -> Callable[[Path, Path, Any], Path | None] | None:
+        return self._callback(self.export_name)
+
+    @property
+    def publisher(self) -> Callable[[Path, Path, Path, Any], Path | None] | None:
+        return self._callback(self.publish_name)
+
+    def _callback(self, name):
         """Only Export needs to resolve the project's optional callback."""
-        if self.export_name is None:
+        if name is None:
             return None
-        hook = getattr(self.module, self.export_name, None)
+        hook = getattr(self.module, name, None)
         if not callable(hook):
-            raise ModelLoadError(f"{self.path} must define a callable {self.export_name!r}.")
+            raise ModelLoadError(f"{self.path} must define a callable {name!r}.")
         return hook
 
 
@@ -46,7 +54,9 @@ def load_model(path: Path | None = None) -> LoadedModel:
     # configured entry point or export hook to it.
     config = {}
     if path is None:
-        config = project.settings("model", optional=("entry", "export", "output_dir"))
+        config = project.settings("model", optional=("entry", "export", "publish", "output_dir"))
+        if "publish" in config and "export" in config:
+            raise ModelLoadError("Choose either publish or export, not both.")
         path = project.ROOT / config["model"]
     model_path = path.expanduser().resolve()
     if not model_path.is_file():
@@ -63,6 +73,7 @@ def load_model(path: Path | None = None) -> LoadedModel:
         output_dir=project.ROOT / config.get("output_dir", "out"),
         module=module,
         export_name=config.get("export"),
+        publish_name=config.get("publish"),
     )
 
 
